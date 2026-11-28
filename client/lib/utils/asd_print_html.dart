@@ -25,10 +25,10 @@ class AsdPrintHtml {
   /// HTML 转义（儿童姓名/保健号等用户数据防注入）。
   static String _esc(String value) => HtmlEscape().convert(value);
 
-  /// 打印页公共样式：A4 纵向、宋体/雅黑矢量文本、黑边框。表格经
-  /// `.fill` 撑到固定高（Chromium 把多余高度按行分摊），使整表充满 A4。
+  /// 打印页公共样式：宋体/雅黑矢量文本、黑边框（@page 纸型由 [_wrap]
+  /// 按单据注入：记录表/转诊单 A4、报告单 A4/A5）。表格经 `.fill` 撑到
+  /// 固定高（Chromium 把多余高度按行分摊），使整表充满 A4。
   static const String _commonStyle = '''
-  @page { size: A4 portrait; margin: 10mm; }
   * { box-sizing: border-box; }
   body { font-family: SimSun, "Microsoft YaHei", serif; font-size: 10.5pt;
          color: #000; margin: 0; }
@@ -65,18 +65,48 @@ class AsdPrintHtml {
   .note { font-size: 8.5pt; margin-top: 3mm; line-height: 1.6; }
   .divider { border-top: 1px dashed #000; margin: 5mm 0 10mm 0; }
   .bold { font-weight: bold; }
+  /* ===== 初筛报告单（需求 2.2~2.17，A4/A5 同版式异纸型） ===== */
+  /* fixed + colgroup 百分比：A5 窄内容区下 auto 布局会被长编号/标签
+     撑破容器（曾实测溢出），fixed 锁定列宽让超长内容格内折行。 */
+  .rpt { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  .rpt td { border: 1px solid #000; padding: 2mm 1.6mm; vertical-align: top;
+            text-align: left; }
+  .rpt .lbl { text-align: center; vertical-align: middle; font-weight: bold; }
+  .rpt .rpt-logo { text-align: center; vertical-align: middle; }
+  .rpt .rpt-logo img { max-width: 26mm; max-height: 18mm; object-fit: contain; }
+  .rpt .rpt-title { text-align: center; vertical-align: middle; }
+  .rpt-hosp { font-weight: bold; margin-bottom: 2mm; }
+  .rpt-name { font-weight: bold; }
+  .rpt-a4 .rpt-hosp { font-size: 32px; }
+  .rpt-a4 .rpt-name { font-size: 22px; }
+  .rpt-a5 .rpt-hosp { font-size: 26px; }
+  .rpt-a5 .rpt-name { font-size: 18px; }
+  .rpt-a4 td { font-size: 10pt; padding: 2mm 1.6mm; }
+  .rpt-a5 td { font-size: 9pt; padding: 1.5mm 1.4mm; }
+  .rpt-opt { display: inline-block; margin-right: 4mm; }
+  .rpt-guidance { white-space: pre-wrap; }
+  /* 检查医生格：姓名左对齐、签名图浮于右段（与转诊单医生签字同风格，
+     互不遮挡）；格内 inline-block 全宽以接管 .rpt td 的居中。 */
+  .rpt-doc { display: inline-block; width: 100%; position: relative;
+             text-align: left; }
+  .rpt-doc img { position: absolute; height: 8mm; max-width: 14mm;
+                 right: 0; bottom: -1mm; object-fit: contain; }
 ''';
 
   /// 包装为完整打印 HTML 文档：head 内含公共样式与自动打印脚本
   /// （文档 onload 延时 300ms 后 focus + print，由浏览器矢量渲染，
   /// 「另存为 PDF」导出的文字可复制）。
-  static String _wrap(String body) =>
+  ///param pageSize: @page size 值（记录表/转诊单 A4 portrait、报告单可
+  ///  为 A4 portrait / A5 portrait）。
+  static String _wrap(String body, {String pageSize = 'A4 portrait; margin: 10mm;'}) =>
       '''
 <!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
-<style>$_commonStyle</style>
+<style>
+  @page { size: $pageSize }
+$_commonStyle</style>
 <script>
 window.onload = function () {
   setTimeout(function () { window.focus(); window.print(); }, 300);
@@ -241,13 +271,120 @@ $body
         '<div style="margin:2mm 0 0 6mm">${_uText(_esc(hosp), '30mm')}</div>';
   }
 
+  /// ===== 初筛报告单（需求 2.2~2.17，A4/A5 同版式异纸型） =====
+
+  /// 行内勾选项（报告单选项流式排列，与记录表的块级悬挂缩进不同）。
+  static String _optInline(String label, bool checked) => '<span class="rpt-opt">${checked ? '☑' : '□'} $label</span>';
+
+  /// 初筛报告单打印 HTML（当前时段单页报告单）。
+  ///param month: 当前时段月龄（取该时段初筛记录渲染）
+  ///param paper: 纸型（'A4' / 'A5'，同版式异纸型）
+  ///
+  /// 数据口径：医院名称/检查医院/检查日期 ← ASD_INITIAL_SCREENING
+  /// HOSP_NAME/CHECK_DATE；编号 ← CHILD_INFO.HEALTH_NO；姓名/性别（码值
+  /// 转汉字）/出生日期 ← CHILD_INFO；医院 LOGO ← SYS_HOSPITAL.LOGO_IMAGE；
+  /// 预警征象选项 ← SCALE_WSCMBD（ITEM_ORDER 升序）按 WARNING_SIGN_RESULT
+  /// 勾选；语言询问三项按 LANGUAGE_SOCIAL_COMMUNICATION_RESULT 勾选；
+  /// 初筛结果 ← CHECK_RESULT；指导建议 ← GUIDANCE（多行保留换行）；转诊
+  /// 建议 ← HAS_REFERRAL（有转诊时下划线显示 REFERRAL_HOSP_NAME）；检查
+  /// 医生 ← DOCTOR_NAME + SYS_USER.SIGNATURE_IMAGE 手写签名图。
+  static String buildReportSheetHtml({
+    required PrintBundle bundle,
+    required int month,
+    required String paper,
+  }) {
+    final child = bundle.child;
+    final record = bundle.recordOf(month);
+    final hospName = _esc(record?.hospName ?? '');
+    final logo = bundle.hospitalLogo;
+    final logoImg = (logo == null || logo.isEmpty) ? '' : '<img src="data:image/jpeg;base64,$logo">';
+    // 预警征象选项：第一项未见异常，其余取 SCALE_WSCMBD 条目按序勾选
+    final warning = record?.warningSignResult.trim() ?? '';
+    final warningNormal = warning == '未见异常';
+    final warningOpts = [
+      _optInline('未见异常', warningNormal),
+      for (final item in bundle.scaleByMonth[month] ?? const <WscmbdItem>[]) _optInline(_esc(item.itemName), warning.contains(item.itemName)),
+    ].join();
+    // 语言功能和社会交往能力询问三项
+    final language = record?.languageSocialCommunicationResult.trim() ?? '';
+    String langOpt(String label) => _optInline(label, language.contains(label));
+    // 初筛结果
+    final result = record?.checkResult.trim() ?? '';
+    // 转诊建议（协议中无转诊时 referralHospName 存「无」，不回显到下划线）
+    final has = record?.hasReferral == '1';
+    final referralHosp = has ? _esc(record?.referralHospName ?? '') : '';
+    // 检查医生 + 手写签名图
+    final sig = record == null ? null : bundle.doctorSignatures[record.doctorId];
+    final sigImg = (sig == null || sig.isEmpty) ? '' : '<img src="data:image/jpeg;base64,$sig">';
+    final doctorName = record?.doctorName ?? '';
+    final guidance = record?.guidance ?? '';
+
+    return _wrap(
+      '''
+<div class="sheet rpt-${paper.toLowerCase()}">
+  <table class="rpt">
+    <colgroup>${const [9, 19.5, 10, 14, 12, 8, 9.5, 9, 9].map((w) => '<col style="width:$w%">').join()}</colgroup>
+    <tr>
+      <td class="rpt-logo">$logoImg</td>
+      <td colspan="8" class="rpt-title">
+        <div class="rpt-hosp">$hospName</div>
+        <div class="rpt-name">0～6岁儿童心理行为发育初筛报告单</div>
+      </td>
+    </tr>
+    <tr>
+      <td class="lbl">编　号</td>
+      <td style="text-align:center">${_esc(child.healthNo ?? '')}</td>
+      <td class="lbl">儿童姓名</td>
+      <td style="text-align:center">${_esc(child.name)}</td>
+      <td class="lbl">性　别</td>
+      <td style="text-align:center">${_sexLabel(child.sex)}</td>
+      <td class="lbl">出生日期</td>
+      <td colspan="2" style="text-align:center">${_esc(child.birthDate)}</td>
+    </tr>
+    <tr>
+      <td rowspan="2" class="lbl">心<br>理<br>行<br>为<br>发<br>育<br>初<br>筛</td>
+      <td class="lbl">预警征象筛查</td>
+      <td colspan="7">$warningOpts</td>
+    </tr>
+    <tr>
+      <td class="lbl">语言功能和社会交往能力询问</td>
+      <td colspan="7">${langOpt('未见异常')}${langOpt('语言功能障碍或倒退')}${langOpt('社会交往能力障碍或倒退')}</td>
+    </tr>
+    <tr>
+      <td class="lbl">初筛结果</td>
+      <td colspan="8">${_optInline('未见异常', result == '未见异常')}${_optInline('异常', result == '异常')}</td>
+    </tr>
+    <tr>
+      <td class="lbl">指<br>导<br>建<br>议</td>
+      <td colspan="8" class="rpt-guidance">${_esc(guidance)}</td>
+    </tr>
+    <tr>
+      <td class="lbl">转诊建议</td>
+      <td colspan="8">${_optInline('无', record != null && !has)}${_optInline('有，建议转诊到', has)} <span class="u" style="min-width:40mm">$referralHosp</span> 进一步接受复筛</td>
+    </tr>
+    <tr>
+      <td class="lbl">检查医院</td>
+      <td style="text-align:center">$hospName</td>
+      <td class="lbl">检查医生</td>
+      <td colspan="3" style="text-align:center"><span class="rpt-doc">${_esc(doctorName)}$sigImg</span></td>
+      <td class="lbl">检查日期</td>
+      <td colspan="2" style="text-align:center">${_esc(record?.checkDate ?? '')}</td>
+    </tr>
+  </table>
+</div>''',
+      pageSize: paper.toUpperCase() == 'A5' ? 'A5 portrait; margin: 8mm;' : 'A4 portrait; margin: 10mm;',
+    );
+  }
+
   /// ===== 初筛转诊单（附件 3，上下两联） =====
 
   /// 初筛转诊单打印 HTML（两联，中间虚线裁切线）。
-  static String buildReferralNoteHtml({required PrintBundle bundle}) {
-    final slip1 = _slip(bundle, '（第一联 乡镇卫生院或社区卫生服务中心留存）');
+  ///param month: 当前时段月龄（转诊单按该时段初筛记录渲染，需求 7）。
+  static String buildReferralNoteHtml({required PrintBundle bundle, required int month}) {
+    final slip1 = _slip(bundle, month, '（第一联 乡镇卫生院或社区卫生服务中心留存）');
     final slip2 = _slip(
       bundle,
+      month,
       '（第二联 由家长携带至县级接诊机构）',
       extraNote: '备注：就诊时须携带本转诊单',
     );
@@ -256,12 +393,13 @@ $body
 
   /// 单联转诊单（附件 3 样式：转诊原因左右两栏对齐、「异常」具体项目
   /// 紧跟行内下划线、语言询问三项同行；上下两联须同在一页 A4）。
-  static String _slip(PrintBundle bundle, String subtitle, {String? extraNote}) {
+  ///param month: 当前时段月龄（按该时段初筛记录渲染）。
+  static String _slip(PrintBundle bundle, int month, String subtitle, {String? extraNote}) {
     final child = bundle.child;
     final guardian = bundle.preferredGuardian;
     final guardianPhone = guardian?.phone ?? '';
     final phone = guardianPhone.isNotEmpty ? guardianPhone : (child.phone ?? '');
-    final record = bundle.records.isNotEmpty ? bundle.records.first : null;
+    final record = bundle.recordOf(month);
     final birth = DateTime.tryParse(child.birthDate);
     final cert = child.certificateNo?.trim() ?? '';
 

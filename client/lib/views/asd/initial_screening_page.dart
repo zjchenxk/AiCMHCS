@@ -811,7 +811,8 @@ class _MonthFormPageState extends State<_MonthFormPage> with AutomaticKeepAliveC
     }
   }
 
-  /// 打印菜单（锚定按钮弹出，两项）：打印初筛记录表 / 打印转诊单。
+  /// 打印菜单（锚定按钮弹出，需求 1：三组分六项）——初筛报告单 A4/A5、
+  /// 初筛记录表三张月龄组表、初筛转诊单。
   Future<void> _showPrintMenu(BuildContext buttonContext) async {
     final box = buttonContext.findRenderObject() as RenderBox?;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
@@ -824,8 +825,14 @@ class _MonthFormPageState extends State<_MonthFormPage> with AutomaticKeepAliveC
       context: context,
       position: position,
       items: const [
-        PopupMenuItem<String>(value: 'record', child: Text('打印初筛记录表')),
-        PopupMenuItem<String>(value: 'referral', child: Text('打印转诊单')),
+        PopupMenuItem<String>(value: 'reportA4', child: Text('打印初筛报告单(A4)')),
+        PopupMenuItem<String>(value: 'reportA5', child: Text('打印初筛报告单(A5)')),
+        PopupMenuDivider(),
+        PopupMenuItem<String>(value: 'record3', child: Text('打印初筛记录表【婴儿期(0～1岁)】')),
+        PopupMenuItem<String>(value: 'record18', child: Text('打印初筛记录表【幼儿期(1～3岁)】')),
+        PopupMenuItem<String>(value: 'record48', child: Text('打印初筛记录表【学龄前期(4～6岁)】')),
+        PopupMenuDivider(),
+        PopupMenuItem<String>(value: 'referral', child: Text('打印初筛转诊单')),
       ],
     );
     if (selected == null || !mounted) return;
@@ -844,31 +851,65 @@ class _MonthFormPageState extends State<_MonthFormPage> with AutomaticKeepAliveC
         );
     }
 
-    final record = widget.viewModel.recordOf(widget.month);
-    // 需求 3.1 / 4.1：当前时段必须已录入且保存成功才能打印
-    if (record == null) {
+    // 报告单（A4/A5）与转诊单按「当前时段」（当前 TAB 月龄）渲染：当前
+    // 时段必须已录入且保存成功才能打印（需求 2.1）；转诊单另须存在转诊
+    // （需求 4.1）。
+    final currentRecord = widget.viewModel.recordOf(widget.month);
+    if (selected == 'reportA4' || selected == 'reportA5' || selected == 'referral') {
+      if (currentRecord == null) {
+        toast('未录入初筛信息', error: true);
+        return;
+      }
+      if (selected == 'referral' && currentRecord.hasReferral != '1') {
+        toast('当前儿童无需转诊', error: true);
+        return;
+      }
+    }
+    // 记录表三张月龄组表（需求 4~6）：组内全部时段均未录入时提示；部分
+    // 录入可整表打印（未录入栏留空）。
+    final recordGroup = switch (selected) {
+      'record3' => _monthsFor(3),
+      'record18' => _monthsFor(18),
+      'record48' => _monthsFor(48),
+      _ => null,
+    };
+    if (recordGroup != null && recordGroup.every((m) => widget.viewModel.recordOf(m) == null)) {
       toast('未录入初筛信息', error: true);
       return;
     }
-    // 需求 4.1：只有存在转诊时才能打印转诊单
-    if (selected == 'referral' && record.hasReferral != '1') {
-      toast('当前儿童无需转诊', error: true);
+    // 装配数据用的儿童 ID：从已确认存在的记录取（各分支均有记录兜底）。
+    var childId = currentRecord?.childId ?? '';
+    if (childId.isEmpty && recordGroup != null) {
+      for (final m in recordGroup) {
+        final r = widget.viewModel.recordOf(m);
+        if (r != null) {
+          childId = r.childId;
+          break;
+        }
+      }
+    }
+    if (childId.isEmpty) {
+      toast('未录入初筛信息', error: true);
       return;
     }
     try {
       toast('正在准备打印数据…');
       final bundle = await AsdPrinting.loadBundle(
-        childId: record.childId,
+        childId: childId,
         screeningService: _screeningService,
         childService: getIt<ChildService>(),
       );
       if (!mounted) return;
-      if (selected == 'record') {
+      if (selected == 'reportA4' || selected == 'reportA5') {
         await printHtml(
-          AsdPrintHtml.buildRecordSheetHtml(bundle: bundle, months: _monthsFor(widget.month), stageTitle: _stageTitleFor(widget.month)),
+          AsdPrintHtml.buildReportSheetHtml(bundle: bundle, month: widget.month, paper: selected == 'reportA4' ? 'A4' : 'A5'),
         );
-      } else {
-        await printHtml(AsdPrintHtml.buildReferralNoteHtml(bundle: bundle));
+      } else if (selected == 'referral') {
+        await printHtml(AsdPrintHtml.buildReferralNoteHtml(bundle: bundle, month: widget.month));
+      } else if (recordGroup != null) {
+        await printHtml(
+          AsdPrintHtml.buildRecordSheetHtml(bundle: bundle, months: recordGroup, stageTitle: _stageTitleFor(recordGroup.first)),
+        );
       }
     } catch (e, st) {
       LogHelper.error('client:InitialScreeningPage._showPrintMenu', e, st);

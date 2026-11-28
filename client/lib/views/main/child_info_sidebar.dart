@@ -7,6 +7,7 @@ import 'package:client/services/child_service.dart';
 import 'package:client/services/time_service.dart';
 import 'package:client/utils/asd_check_flow.dart';
 import 'package:client/utils/log_helper.dart';
+import 'package:client/models/sidebar_tab.dart';
 import 'package:client/utils/risk_color.dart';
 import 'package:client/view_models/asd/initial_screening_view_model.dart';
 import 'package:client/view_models/main/initial_screening_list_view_model.dart';
@@ -16,29 +17,15 @@ import 'package:common/model.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-/// 右侧侧边栏垂直 TAB（参照 VS Code 活动条：最右缘 5 个图标位，选中
-/// 项高亮；内容区随 TAB 切换）。
-enum _SidebarTab {
-  current('当前儿童', Icons.child_care_outlined),
-  initial('初筛儿童', Icons.fact_check_outlined),
-  rescreen('复筛儿童', Icons.event_repeat_outlined),
-  diagnosis('诊断儿童', Icons.monitor_heart_outlined),
-  intervention('干预儿童', Icons.volunteer_activism_outlined);
-
-  const _SidebarTab(this.title, this.icon);
-
-  /// TAB 标题（标题栏靠右展示）。
-  final String title;
-
-  /// 活动条图标（outlined 系列）。
-  final IconData icon;
-}
-
 /// 主界面右侧儿童信息侧边栏。
 ///
 /// 在显示当前儿童信息（MainViewModel.child）的基础上集成初筛/复筛/
 /// 诊断/干预儿童列表：最右缘为 5 个垂直 TAB 图标（VS Code 活动条样式），
-/// 标题栏收起/展开按钮在最左端、标题文字靠右。
+/// 标题栏收起/展开按钮在最左端、标题文字靠左。
+///
+/// 激活 TAB 状态存于 MainViewModel（[SidebarTab]）：顶部快速搜索/高级
+/// 搜索选定儿童后经 `showCurrentChildTab` 编程式展开并切回当前儿童页；
+/// 收起态点活动条图标同时展开面板。
 ///
 /// - 当前儿童 TAB：头像、基本信息、五色高危分级（CHILD_HIGH_RISK_FACTOR）、
 ///   高危因素列表（REMARK 显示在名称下方）与历次检查时间轴
@@ -78,9 +65,6 @@ class _ChildInfoSidebarState extends State<ChildInfoSidebar> {
   // 初筛列表查询条件输入框（只读，点按弹日期选择器）
   final TextEditingController _startDateCtrl = TextEditingController();
   final TextEditingController _endDateCtrl = TextEditingController();
-
-  /// 当前激活的内容 TAB。
-  _SidebarTab _activeTab = _SidebarTab.current;
 
   /// 正在打开初筛记录（防双击重入）。
   bool _openingRecord = false;
@@ -152,7 +136,7 @@ class _ChildInfoSidebarState extends State<ChildInfoSidebar> {
         // TAB 图标保持居顶（与展开态活动条同布局，避免展开时
         // 「居中→居顶」的位移动画）
         const SizedBox(height: 8),
-        for (final tab in _SidebarTab.values) _buildRailButton(theme, tab),
+        for (final tab in SidebarTab.values) _buildRailButton(theme, mainViewModel, tab),
       ],
     );
   }
@@ -178,7 +162,7 @@ class _ChildInfoSidebarState extends State<ChildInfoSidebar> {
             ],
           ),
         ),
-        _buildActivityRail(theme),
+        _buildActivityRail(theme, mainViewModel),
       ],
     );
   }
@@ -210,7 +194,7 @@ class _ChildInfoSidebarState extends State<ChildInfoSidebar> {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              _activeTab.title,
+              mainViewModel.childSidebarTab.title,
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: theme.colorScheme.primary,
                 fontWeight: FontWeight.bold,
@@ -225,7 +209,7 @@ class _ChildInfoSidebarState extends State<ChildInfoSidebar> {
   }
 
   /// 最右缘活动条：5 个垂直 TAB 图标（选中项主题色高亮）。
-  Widget _buildActivityRail(ThemeData theme) {
+  Widget _buildActivityRail(ThemeData theme, MainViewModel mainViewModel) {
     return Container(
       width: ChildInfoSidebar.activityRailWidth,
       decoration: BoxDecoration(
@@ -234,15 +218,15 @@ class _ChildInfoSidebarState extends State<ChildInfoSidebar> {
       child: Column(
         children: [
           const SizedBox(height: 8),
-          for (final tab in _SidebarTab.values) _buildRailButton(theme, tab),
+          for (final tab in SidebarTab.values) _buildRailButton(theme, mainViewModel, tab),
         ],
       ),
     );
   }
 
   /// 活动条单个 TAB 按钮（收起/展开两态同几何，切换时不产生尺寸形变）。
-  Widget _buildRailButton(ThemeData theme, _SidebarTab tab) {
-    final active = _activeTab == tab;
+  Widget _buildRailButton(ThemeData theme, MainViewModel mainViewModel, SidebarTab tab) {
+    final active = mainViewModel.childSidebarTab == tab;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Tooltip(
@@ -270,24 +254,25 @@ class _ChildInfoSidebarState extends State<ChildInfoSidebar> {
     );
   }
 
-  /// 切换 TAB（收起态点图标同时展开面板；进入初筛列表时惰性加载）。
-  void _selectTab(_SidebarTab tab) {
-    setState(() => _activeTab = tab);
+  /// 切换 TAB（激活态存 VM，notify 驱动重建；收起态点图标同时展开面板；
+  /// 进入初筛列表时惰性加载）。
+  void _selectTab(SidebarTab tab) {
     final mainViewModel = context.read<MainViewModel>();
+    mainViewModel.switchChildSidebarTab(tab);
     if (mainViewModel.childSidebarCollapsed) {
       mainViewModel.toggleChildSidebar();
     }
-    if (tab == _SidebarTab.initial) {
+    if (tab == SidebarTab.initial) {
       unawaited(context.read<InitialScreeningListViewModel>().ensureLoaded());
     }
   }
 
   /// 内容区按激活 TAB 分发。
   Widget _buildTabContent(ThemeData theme, MainViewModel mainViewModel) {
-    return switch (_activeTab) {
-      _SidebarTab.current => _buildCurrentChildContent(theme, mainViewModel),
-      _SidebarTab.initial => _buildInitialScreeningTab(theme),
-      _ => _buildDeferredListTab(theme, _activeTab),
+    return switch (mainViewModel.childSidebarTab) {
+      SidebarTab.current => _buildCurrentChildContent(theme, mainViewModel),
+      SidebarTab.initial => _buildInitialScreeningTab(theme),
+      _ => _buildDeferredListTab(theme, mainViewModel.childSidebarTab),
     };
   }
 
@@ -502,10 +487,10 @@ class _ChildInfoSidebarState extends State<ChildInfoSidebar> {
   // ---------------- TAB：复筛/诊断/干预（取数暂缓） ----------------
 
   /// 暂缓开放的列表 TAB：查询栏 + 列头占位 + 提示（取数与双击暂缓）。
-  Widget _buildDeferredListTab(ThemeData theme, _SidebarTab tab) {
+  Widget _buildDeferredListTab(ThemeData theme, SidebarTab tab) {
     final (dateLabel, resultLabel) = switch (tab) {
-      _SidebarTab.intervention => ('管理日期', '康复效果'),
-      _ => ('检查日期', tab == _SidebarTab.rescreen ? '复筛结果' : '诊断结果'),
+      SidebarTab.intervention => ('管理日期', '康复效果'),
+      _ => ('检查日期', tab == SidebarTab.rescreen ? '复筛结果' : '诊断结果'),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

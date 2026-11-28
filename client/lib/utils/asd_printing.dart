@@ -10,10 +10,10 @@ class AsdPrinting {
   AsdPrinting._();
 
   /// 装载打印所需数据：儿童整档（保健号/证件号/电话等解密字段）+ 监护人
-  /// + 全部时段初筛记录 + 各月龄预警征象条目 + 医生签名图。
+  /// + 全部时段初筛记录 + 各月龄预警征象条目 + 医生签名图 + 医院 LOGO。
   ///
   ///param childId: 当前儿童档案 ID
-  ///param screeningService: 初筛服务（模板 CRUD/签名/条目/记录）
+  ///param screeningService: 初筛服务（模板 CRUD/签名/条目/记录/LOGO）
   ///param childService: 儿童服务（整档与监护人，敏感字段服务端解密下发）
   ///returns: 打印装配结果（见 [PrintBundle]）
   static Future<PrintBundle> loadBundle({
@@ -33,17 +33,26 @@ class AsdPrinting {
     final results = await Future.wait([
       for (final month in const [3, 6, 8, 12, 18, 24, 30, 36, 48, 60, 72]) screening.wscmbdItems(month),
       if (doctorIds.isNotEmpty) screening.doctorSignatures(doctorIds) else Future<Map<String, String>>.value(const {}),
+      screening.hospitalLogo(),
     ]);
     final scaleByMonth = <int, List<WscmbdItem>>{
       for (var i = 0; i < 11; i++) const [3, 6, 8, 12, 18, 24, 30, 36, 48, 60, 72][i]: results[i] as List<WscmbdItem>,
     };
-    final signatures = doctorIds.isEmpty ? const <String, String>{} : results.last as Map<String, String>;
-    return PrintBundle(child: child, guardians: guardians, records: records, scaleByMonth: scaleByMonth, doctorSignatures: signatures);
+    final signatures = doctorIds.isEmpty ? const <String, String>{} : results[11] as Map<String, String>;
+    final logo = results[12] as String?;
+    return PrintBundle(
+      child: child,
+      guardians: guardians,
+      records: records,
+      scaleByMonth: scaleByMonth,
+      doctorSignatures: signatures,
+      hospitalLogo: logo,
+    );
   }
 }
 
 /// 初筛打印数据包：儿童整档 + 监护人 + 全部初筛记录 + 各月龄预警征象
-/// 条目 + 医生签名图映射。
+/// 条目 + 医生签名图映射 + 医院 LOGO 图。
 class PrintBundle {
   const PrintBundle({
     required this.child,
@@ -51,6 +60,7 @@ class PrintBundle {
     required this.records,
     required this.scaleByMonth,
     required this.doctorSignatures,
+    this.hospitalLogo,
   });
 
   /// 儿童整档（敏感字段已由服务端解密：保健号/证件号/联系电话）。
@@ -67,6 +77,10 @@ class PrintBundle {
 
   /// 医生签名图（doctorId → base64；无签名不含在映射内）。
   final Map<String, String> doctorSignatures;
+
+  /// 医院 LOGO 图（SYS_HOSPITAL.LOGO_IMAGE base64；未配置为 null），
+  /// 初筛报告单头部使用。
+  final String? hospitalLogo;
 
   /// 取指定月龄的初筛记录（未录入为 null）。
   InitialScreening? recordOf(int month) {

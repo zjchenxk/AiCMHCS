@@ -4,6 +4,7 @@ import 'package:client/main.dart' as app;
 import 'package:client/models/child_sidebar.dart';
 import 'package:client/models/current_child.dart';
 import 'package:client/models/menu_item.dart';
+import 'package:client/models/sidebar_tab.dart';
 import 'package:client/services/account_service.dart';
 import 'package:client/services/child_service.dart';
 import 'package:client/services/time_service.dart';
@@ -40,12 +41,13 @@ class MainViewModel extends ChangeNotifier {
   );
 
   /// 登录成功后以全局 loginUser 刷新工作副本；同时把右侧侧边栏复位为
-  /// 收起态（登录后默认收起，需要时经活动条图标展开）。
+  /// 收起态 + 当前儿童 TAB（登录后默认收起，需要时经活动条图标展开）。
   void syncLoginUser() {
     final user = app.loginUser;
     if (user == null) return;
     loginUser = user;
     _childSidebarCollapsed = true;
+    _childSidebarTab = SidebarTab.current;
     notifyListeners();
   }
 
@@ -87,9 +89,30 @@ class MainViewModel extends ChangeNotifier {
   bool _childSidebarLoading = false;
   bool get childSidebarLoading => _childSidebarLoading;
 
-  /// 侧边栏是否收起（收起为 48 宽竖条，仅保留头像与展开按钮）。
+  /// 侧边栏是否收起（收起为 48 宽竖条，仅保留活动条竖排 TAB 与展开按钮；
+  /// 登录成功后默认收起）。
   bool _childSidebarCollapsed = false;
   bool get childSidebarCollapsed => _childSidebarCollapsed;
+
+  /// 侧边栏激活 TAB（登录/切角色/重新登录后复位为当前儿童）。
+  SidebarTab _childSidebarTab = SidebarTab.current;
+  SidebarTab get childSidebarTab => _childSidebarTab;
+
+  /// 切换侧边栏激活 TAB（活动条点击；进入初筛列表的惰性加载由视图处理）。
+  ///param tab: 目标 TAB
+  void switchChildSidebarTab(SidebarTab tab) {
+    if (_childSidebarTab == tab) return;
+    _childSidebarTab = tab;
+    notifyListeners();
+  }
+
+  /// 展开侧边栏并切到当前儿童 TAB（顶部快速搜索/高级搜索选定儿童后
+  /// 调用；已展开时仅切 TAB）。
+  void showCurrentChildTab() {
+    _childSidebarCollapsed = false;
+    _childSidebarTab = SidebarTab.current;
+    notifyListeners();
+  }
 
   /// 侧边栏加载请求序号：切换儿童/注销后丢弃过期响应。
   int _childSidebarRequestId = 0;
@@ -471,13 +494,15 @@ class MainViewModel extends ChangeNotifier {
       // Selector<MainViewModel, LoginUser> 因引用未变不会刷新顶部显示
       loginUser = result.user;
 
-      // 清空当前儿童并隐藏右侧信息侧边栏（使在途侧边栏加载一并失效）：
+      // 清空当前儿童并复位右侧信息侧边栏（使在途侧边栏加载一并失效；
+      // TAB 回到当前儿童，避免沿用旧授权组合下打开的初筛等列表）：
       // 儿童归属旧授权组合的科室/医院，切换组合（尤其跨院）后沿用必失配，
       // 未选儿童时各业务页经各自监听回落到「未选儿童」空态
       _childSidebarRequestId++;
       child = _emptyChild();
       _childSidebarData = null;
       _childSidebarLoading = false;
+      _childSidebarTab = SidebarTab.current;
 
       // 以新角色下发的菜单重建侧边栏，随后与登录同口径默认打开首页：
       // 身份上下文（医院/院区/科室/角色）整体变化后回落 Dashboard，
@@ -513,6 +538,7 @@ class MainViewModel extends ChangeNotifier {
     _childSidebarData = null;
     _childSidebarLoading = false;
     _childSidebarCollapsed = false;
+    _childSidebarTab = SidebarTab.current;
     notifyListeners();
   }
 

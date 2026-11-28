@@ -7,6 +7,7 @@
 // - 复筛/诊断/干预 TAB：查询栏与列头占位、功能暂缓开放提示；
 // - 收起后仅保留竖排 TAB 图标，展开后内容恢复。
 import 'package:client/main.dart' as app;
+import 'package:client/models/sidebar_tab.dart';
 import 'package:client/services/child_service.dart';
 import 'package:client/services/initial_screening_service.dart';
 import 'package:client/services/menu_service.dart';
@@ -348,6 +349,30 @@ void main() {
     expect(find.text('截止日期'), findsOneWidget);
     expect(find.text('查询'), findsOneWidget);
     expect(find.text('重置'), findsOneWidget);
+  });
+
+  testWidgets('showCurrentChildTab：搜索选定儿童后展开侧边栏并切回当前儿童 TAB', (tester) async {
+    final vm = await pumpSidebar(tester, withChild: false);
+    // 模拟登录成功：侧边栏默认收起 + 当前儿童 TAB
+    app.loginUser = const LoginUser(id: 'u1', userCode: 'doctor01', userName: '李医生', userType: 'DOCTOR', roleId: '1');
+    addTearDown(() => app.loginUser = null);
+    vm.syncLoginUser();
+    await tester.pumpAndSettle();
+    expect(vm.childSidebarCollapsed, isTrue);
+    expect(vm.childSidebarTab, SidebarTab.current);
+
+    // 用户收起态点初筛图标 → 展开并激活初筛列表
+    await tester.tap(find.byTooltip('初筛儿童'));
+    await tester.pumpAndSettle();
+    expect(vm.childSidebarCollapsed, isFalse);
+    expect(vm.childSidebarTab, SidebarTab.initial);
+
+    // 顶部搜索/高级搜索选定儿童 → showCurrentChildTab 展开并切回当前儿童
+    vm.showCurrentChildTab();
+    await tester.pumpAndSettle();
+    expect(vm.childSidebarCollapsed, isFalse);
+    expect(vm.childSidebarTab, SidebarTab.current);
+    expect(find.text('未选定儿童'), findsOneWidget);
   });
 
   testWidgets('收起后仅保留竖排 TAB 图标，点图标展开并激活对应页', (tester) async {

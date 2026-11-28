@@ -81,6 +81,12 @@ class InitialScreeningService {
     return {for (final e in map.entries) e.key: e.value as String};
   }
 
+  /// 查询本院医院 LOGO 图（打印初筛报告单用；未配置为 null）。
+  Future<String?> hospitalLogo() async {
+    final data = await _base.post('/api/initialScreening/hospitalLogo', const {});
+    return data['logoImage'] as String?;
+  }
+
   /// 调用服务端 AI 接口生成初筛建议（DeepSeek Key 仅服务端持有）。
   ///param month: 当前初筛年龄段
   ///param sex: 儿童性别码值（1-男，2-女）

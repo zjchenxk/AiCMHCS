@@ -201,6 +201,21 @@ class InitialScreeningService {
     return result.rowsAsMaps.map(_itemFromRow).toList(growable: false);
   }
 
+  /// 查询本院医院 LOGO 图（打印初筛报告单用）：按医院 ID 查
+  /// SYS_HOSPITAL.LOGO_IMAGE（base64），未配置或医院不存在返回 null。
+  Future<String?> listHospitalLogo(String hospId) async {
+    final scope = hospId.trim();
+    if (scope.isEmpty) {
+      return null;
+    }
+    final result = await _db.query('SELECT LOGO_IMAGE FROM SYS_HOSPITAL WHERE ID = ?', [scope]);
+    final rows = result.rowsAsMaps;
+    if (rows.isEmpty) {
+      return null;
+    }
+    return rows.first['LOGO_IMAGE'];
+  }
+
   /// 批量查询检查医生手写签名图（打印初筛记录表/转诊单用）：按 ID 列表
   /// 查本院 DOCTOR 的 SIGNATURE_IMAGE（base64，可为 null），返回
   /// {doctorId: base64} 映射（无签名/不存在的医生不含在映射内）。

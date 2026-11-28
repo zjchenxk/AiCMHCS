@@ -200,22 +200,28 @@ class _MainPageState extends State<MainPage> {
     }
     if (results.length == 1) {
       mainViewModel.setCurrentChild(results.first);
+      // 搜索选定儿童后展开右侧侧边栏并切到当前儿童 TAB
+      mainViewModel.showCurrentChildTab();
       _toast('已选定儿童：${results.first.name}');
       return;
     }
     final selected = await showChildPickDialog(context, results, title: '共找到儿童，请选择');
     if (selected != null) {
       mainViewModel.setCurrentChild(selected);
+      mainViewModel.showCurrentChildTab();
       _toast('已选定儿童：${selected.name}');
     }
   }
 
   /// 高级搜索对话框：多条件组合查询 + 分页（组件见
-  /// child_advanced_search_dialog.dart），选定儿童写入当前儿童上下文。
+  /// child_advanced_search_dialog.dart），选定儿童写入当前儿童上下文并
+  /// 展开右侧侧边栏切到当前儿童 TAB。
   Future<void> _showAdvancedSearchDialog() async {
     final selected = await showChildAdvancedSearchDialog(context);
     if (selected == null || !mounted) return;
-    context.read<MainViewModel>().setCurrentChild(selected);
+    final mainViewModel = context.read<MainViewModel>();
+    mainViewModel.setCurrentChild(selected);
+    mainViewModel.showCurrentChildTab();
     _toast('已选定儿童：${selected.name}');
   }
 
