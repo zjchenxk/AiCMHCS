@@ -90,15 +90,21 @@ class AsdPrintHtml {
      （~21mm）——26px 时左缘 ~16mm 与 LOGO 叠压（用户打印稿实测）。 */
   .rpt-a5 .rpt-hosp { font-size: 20px; }
   .rpt-a5 .rpt-name { font-size: 18px; }
-  /* A4 充满整页（用户 2026-11-28 意见）：抬头 28mm + 间距 2mm + 表格
-     242mm = 272mm，底部刻意留 5mm——印章下弧浮出医院行下缘 ~4mm，表格
-     若顶满 277mm 会连同印章溢出内容区，Chromium 打印即生成空白第二页
-     （用户打印稿实测）；印章恰好填住右下角，视觉仍然满页。余量由
-     Chromium 按行分摊撑开行距；字体 12pt、行距 1.8（与转诊单同口径）。
-     表格高度为下限，指导建议超长自动撑高仍可能溢出第二页（正常数据
-     余量充足）。 */
-  .rpt-a4 .rpt { height: 242mm; }
-  .rpt-a4 td { font-size: 12pt; line-height: 1.8; padding: 2mm 1.2mm; }
+  /* A4 逐行定高（用户 2026-11-29 意见，与 A5 同口径）：7 行各自显式
+     定高「N 行汉字 × 7.62mm 行距（12pt×1.8）+ 3mm 上下边距」，表格
+     高度=各行之和（237.36mm）完全确定，换儿童后行高一致。规格：编号
+     2 行/预警 4 行/语言 4 行/初筛结果 2 行/指导建议 10 行/转诊 2 行/
+     检查医院 2 行。行高为下限，内容超规格时该行仍会撑高（如指导建议
+     超 10 行）——属数据驱动例外；垂直内边距 1.5mm（2mm 时总高 +
+     印章下弧会越内容区，曾以 242mm 定高规避，逐行定高后一并收紧）。 */
+  .rpt-a4 .rpt tr:nth-child(1) { height: 18.24mm; }
+  .rpt-a4 .rpt tr:nth-child(2) { height: 33.48mm; }
+  .rpt-a4 .rpt tr:nth-child(3) { height: 33.48mm; }
+  .rpt-a4 .rpt tr:nth-child(4) { height: 18.24mm; }
+  .rpt-a4 .rpt tr:nth-child(5) { height: 79.2mm; }
+  .rpt-a4 .rpt tr:nth-child(6) { height: 18.24mm; }
+  .rpt-a4 .rpt tr:nth-child(7) { height: 18.24mm; }
+  .rpt-a4 td { font-size: 12pt; line-height: 1.8; padding: 1.5mm 1.2mm; }
   /* A5 逐行定高（用户 2026-11-29 意见：换儿童后各行高度不一致——表格
      定高时 Chromium 按内容比例分摊余量，分摊结果随儿童内容行数浮动；
      改为 7 行各自显式定高「N 行汉字 × 6.35mm 行距 + 3mm 上下边距」，
@@ -139,7 +145,7 @@ class AsdPrintHtml {
      transform 只影响绘制不影响分页，Chromium 按变换前布局框计页（框自
      top:50% 起算高 237.6mm，下缘深越内容区近百毫米），打印必生成空白第
      二页（headless 打印复现 + 移除水印即单页定位实锤）→ 用显式坐标
-     （A4 sheet 定高 272mm，居中偏移可精确算出；A5 自然高取近似值）；
+     （A4 sheet 定高 267.36mm，居中偏移可精确算出；A5 同为定高 184.65mm）；
      ② **勿用 background-image / 伪元素背景承载**——Chrome 打印对话框
      默认不勾「背景图形」，背景图整类不打印（用户实测水印消失），`<img>`
      元素不受该开关影响；③ 尺寸经 width/height + object-fit:contain
@@ -147,12 +153,9 @@ class AsdPrintHtml {
   .rpt-a4, .rpt-a5 { position: relative; }
   .rpt-wm { position: absolute; z-index: 0; object-fit: contain;
             opacity: 0.15; mix-blend-mode: multiply; }
-  .rpt-a4 > .rpt-wm { left: 11mm; top: 17.2mm; width: 168mm; height: 237.6mm; }
+  .rpt-a4 > .rpt-wm { left: 11mm; top: 14.9mm; width: 168mm; height: 237.6mm; }
   .rpt-a5 > .rpt-wm { left: 6.8mm; top: 8.3mm; width: 118.4mm; height: 168mm; }
   .rpt-head, .rpt { position: relative; z-index: 1; }
-  /* 编号行单行内容显式压低（用户 2026-11-29 意见：首行过高显空），行
-     高为下限，整表分摊时余量让给下方乐队段。 */
-  .rpt-a4 .rpt-r1 { height: 16mm; }
   /* 医院印章：绝对定位浮于「检查医院」名称上（水平居中、底缘锚定行下
      缘下方 4mm），40mm 见方上缘浮进指导建议乐队段、下弧压住表格下缘呈
      盖表效果（用户 2026-11-29 两轮意见：加大、不要嵌入单元格、浮于表
@@ -444,7 +447,7 @@ $body
   </div>
   <table class="rpt">
     <colgroup>${cols.map((w) => '<col style="width:$w%">').join()}</colgroup>
-    <tr class="rpt-r1">
+    <tr>
       <td class="lbl">$lblNo</td>
       <td style="text-align:center">${_esc(child.healthNo ?? '')}</td>
       <td class="lbl">儿童姓名</td>
