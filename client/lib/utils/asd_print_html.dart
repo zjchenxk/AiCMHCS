@@ -86,7 +86,9 @@ class AsdPrintHtml {
   .rpt-name { font-weight: bold; }
   .rpt-a4 .rpt-hosp { font-size: 32px; }
   .rpt-a4 .rpt-name { font-size: 22px; }
-  .rpt-a5 .rpt-hosp { font-size: 26px; }
+  /* A5 抬头医院名 20px：16 字名居中后左缘 ~29mm，避开 LOGO 右缘
+     （~21mm）——26px 时左缘 ~16mm 与 LOGO 叠压（用户打印稿实测）。 */
+  .rpt-a5 .rpt-hosp { font-size: 20px; }
   .rpt-a5 .rpt-name { font-size: 18px; }
   /* A4 充满整页（用户 2026-11-28 意见）：抬头 28mm + 间距 2mm + 表格
      242mm = 272mm，底部刻意留 5mm——印章下弧浮出医院行下缘 ~4mm，表格
@@ -97,7 +99,27 @@ class AsdPrintHtml {
      余量充足）。 */
   .rpt-a4 .rpt { height: 242mm; }
   .rpt-a4 td { font-size: 12pt; line-height: 1.8; padding: 2mm 1.2mm; }
-  .rpt-a5 td { font-size: 9pt; padding: 1.5mm 1.4mm; }
+  /* A5 逐行定高（用户 2026-11-29 意见：换儿童后各行高度不一致——表格
+     定高时 Chromium 按内容比例分摊余量，分摊结果随儿童内容行数浮动；
+     改为 7 行各自显式定高「N 行汉字 × 6.35mm 行距 + 3mm 上下边距」，
+     表格高度=各行之和（154.65mm）完全确定）。行高为下限，内容超规格
+     时该行仍会撑高（如指导建议超 7 行）——属数据驱动例外。规格：
+     编号 2 行/预警 4 行/语言 2 行/初筛结果 2 行/指导建议 7 行/转诊
+     2 行/检查医院 2 行。字号 10pt（较 A4 12pt 稍小）+ 行距 1.8；
+     列宽见构建函数 A5 分支注释（名称列窄、两字一行自然换行）。 */
+  .rpt-a5 .rpt tr:nth-child(1) { height: 15.7mm; }
+  .rpt-a5 .rpt tr:nth-child(2) { height: 28.4mm; }
+  .rpt-a5 .rpt tr:nth-child(3) { height: 15.7mm; }
+  .rpt-a5 .rpt tr:nth-child(4) { height: 15.7mm; }
+  .rpt-a5 .rpt tr:nth-child(5) { height: 47.45mm; }
+  .rpt-a5 .rpt tr:nth-child(6) { height: 15.7mm; }
+  .rpt-a5 .rpt tr:nth-child(7) { height: 15.7mm; }
+  .rpt-a5 td { font-size: 10pt; line-height: 1.8; padding: 1.5mm 1.4mm; }
+  /* A5 转诊建议行：16 字医院名下划线 + 前后文字在 10pt 下整行 ~128mm
+     超 c2..c8 可用宽（~117mm）会折行（设计稿为一行），该行作用域降
+     9pt 并压缩选项间距 → 整行 ~113mm 单行放下。 */
+  .rpt-a5 .rpt-ref { font-size: 9pt; }
+  .rpt-a5 .rpt-ref .rpt-opt { margin-right: 2mm; }
   .rpt-opt { display: inline-block; margin-right: 4mm; }
   .rpt-guidance { white-space: pre-wrap; }
   /* 检查医生格：姓名居中，手写签名图（13mm）浮于姓名上方略偏右，与
@@ -126,7 +148,7 @@ class AsdPrintHtml {
   .rpt-wm { position: absolute; z-index: 0; object-fit: contain;
             opacity: 0.15; mix-blend-mode: multiply; }
   .rpt-a4 > .rpt-wm { left: 11mm; top: 17.2mm; width: 168mm; height: 237.6mm; }
-  .rpt-a5 > .rpt-wm { left: 6.8mm; top: 35mm; width: 118.4mm; height: 168mm; }
+  .rpt-a5 > .rpt-wm { left: 6.8mm; top: 8.3mm; width: 118.4mm; height: 168mm; }
   .rpt-head, .rpt { position: relative; z-index: 1; }
   /* 编号行单行内容显式压低（用户 2026-11-29 意见：首行过高显空），行
      高为下限，整表分摊时余量让给下方乐队段。 */
@@ -391,6 +413,23 @@ $body
     final sigImg = (sig == null || sig.isEmpty) ? '' : '<img src="data:image/jpeg;base64,$sig">';
     final doctorName = record?.doctorName ?? '';
     final guidance = record?.guidance ?? '';
+    // A5 网格与跨列（用户 2026-11-29 设计稿）：**预警/语言标签独占第 2 列**
+    // （与编号值列同列同宽——与 A4 的「跨 2~3 列对齐儿童姓名列右缘」不同，
+    // A5 靠 c2 加宽至 21.82%（28.8mm）容纳「语言功能和社会交往能力询问」
+    // 13 字两行（7 字/行）与「预警征象筛查」6 字单行）；名称列 9~12mm 靠
+    // word-break 自然两字一行换行（儿童姓名/出生日期/检查医院等均两行，
+    // 与设计稿一致）；c8 16.83% 容日期单行（余量 1.8mm）。A4 分支保持原
+    // 网格不动。所有列宽已按 ≥0.8mm 打印安全余量核算（屏幕/打印亚像素差）。
+    final isA5 = paper.toUpperCase() == 'A5';
+    final cols = isA5
+        ? const [9.09, 22.60, 8.33, 13.85, 9.09, 11.85, 8.33, 16.86]
+        : const [11.4, 13.6, 11.4, 13.6, 11.4, 13.6, 11.4, 13.6];
+    final lblSpan = isA5 ? 1 : 2; // 预警/语言标签跨列数
+    final optSpan = isA5 ? 6 : 5; // 选项区跨列数
+    // A5 名称列两字一行（用户 2026-11-29 口径），全角空格展开的「编　号/
+    // 性　别」在窄列会折成「编　/号」，A5 改用无空格两字形态。
+    final lblNo = isA5 ? '编号' : '编　号';
+    final lblSex = isA5 ? '性别' : '性　别';
 
     return _wrap(
       '''
@@ -404,25 +443,25 @@ $body
     </div>
   </div>
   <table class="rpt">
-    <colgroup>${const [11.4, 13.6, 11.4, 13.6, 11.4, 13.6, 11.4, 13.6].map((w) => '<col style="width:$w%">').join()}</colgroup>
+    <colgroup>${cols.map((w) => '<col style="width:$w%">').join()}</colgroup>
     <tr class="rpt-r1">
-      <td class="lbl">编　号</td>
+      <td class="lbl">$lblNo</td>
       <td style="text-align:center">${_esc(child.healthNo ?? '')}</td>
       <td class="lbl">儿童姓名</td>
       <td style="text-align:center">${_esc(child.name)}</td>
-      <td class="lbl">性　别</td>
+      <td class="lbl">$lblSex</td>
       <td style="text-align:center">${_sexLabel(child.sex)}</td>
       <td class="lbl">出生日期</td>
       <td style="text-align:center">${_esc(child.birthDate)}</td>
     </tr>
     <tr>
       <td rowspan="2" class="lbl">心理行为<br>发育初筛</td>
-      <td colspan="2" class="lbl">预警征象筛查</td>
-      <td colspan="5">$warningOpts</td>
+      <td colspan="$lblSpan" class="lbl">预警征象筛查</td>
+      <td colspan="$optSpan">$warningOpts</td>
     </tr>
     <tr>
-      <td colspan="2" class="lbl">语言功能和社会交往能力询问</td>
-      <td colspan="5">${langOpt('未见异常')}${langOpt('语言功能障碍或倒退')}${langOpt('社会交往能力障碍或倒退')}</td>
+      <td colspan="$lblSpan" class="lbl">语言功能和社会交往能力询问</td>
+      <td colspan="$optSpan">${langOpt('未见异常')}${langOpt('语言功能障碍或倒退')}${langOpt('社会交往能力障碍或倒退')}</td>
     </tr>
     <tr>
       <td class="lbl">初筛结果</td>
@@ -434,7 +473,7 @@ $body
     </tr>
     <tr>
       <td class="lbl">转诊建议</td>
-      <td colspan="7">${_optInline('无', record != null && !has)}<span style="margin-right:1mm">${has ? '☑' : '□'} 有，建议转诊到</span><span class="u" style="min-width:40mm">$referralHosp</span> 进一步接受复筛</td>
+      <td colspan="7" class="rpt-ref">${_optInline('无', record != null && !has)}<span style="margin-right:1mm">${has ? '☑' : '□'} 有，建议转诊到</span><span class="u" style="min-width:40mm">$referralHosp</span> 进一步接受复筛</td>
     </tr>
     <tr>
       <td class="lbl">检查医院</td>
