@@ -33,13 +33,13 @@ class AsdPrinting {
     final results = await Future.wait([
       for (final month in const [3, 6, 8, 12, 18, 24, 30, 36, 48, 60, 72]) screening.wscmbdItems(month),
       if (doctorIds.isNotEmpty) screening.doctorSignatures(doctorIds) else Future<Map<String, String>>.value(const {}),
-      screening.hospitalLogo(),
+      screening.hospitalBranding(),
     ]);
     final scaleByMonth = <int, List<WscmbdItem>>{
       for (var i = 0; i < 11; i++) const [3, 6, 8, 12, 18, 24, 30, 36, 48, 60, 72][i]: results[i] as List<WscmbdItem>,
     };
     final signatures = doctorIds.isEmpty ? const <String, String>{} : results[11] as Map<String, String>;
-    final logo = results[12] as String?;
+    final (logo, watermark, seal) = results[12] as (String?, String?, String?);
     return PrintBundle(
       child: child,
       guardians: guardians,
@@ -47,12 +47,14 @@ class AsdPrinting {
       scaleByMonth: scaleByMonth,
       doctorSignatures: signatures,
       hospitalLogo: logo,
+      watermarkImage: watermark,
+      sealImage: seal,
     );
   }
 }
 
 /// 初筛打印数据包：儿童整档 + 监护人 + 全部初筛记录 + 各月龄预警征象
-/// 条目 + 医生签名图映射 + 医院 LOGO 图。
+/// 条目 + 医生签名图映射 + 医院品牌图（LOGO/水印/印章）。
 class PrintBundle {
   const PrintBundle({
     required this.child,
@@ -61,6 +63,8 @@ class PrintBundle {
     required this.scaleByMonth,
     required this.doctorSignatures,
     this.hospitalLogo,
+    this.watermarkImage,
+    this.sealImage,
   });
 
   /// 儿童整档（敏感字段已由服务端解密：保健号/证件号/联系电话）。
@@ -81,6 +85,14 @@ class PrintBundle {
   /// 医院 LOGO 图（SYS_HOSPITAL.LOGO_IMAGE base64；未配置为 null），
   /// 初筛报告单头部使用。
   final String? hospitalLogo;
+
+  /// 打印水印图（SYS_HOSPITAL.WATERMARK_IMAGE base64；未配置为 null），
+  /// 初筛报告单自动放大到纸面 80% 居中衬底。
+  final String? watermarkImage;
+
+  /// 医院印章图（SYS_HOSPITAL.SEAL_IMAGE base64；未配置为 null），
+  /// 初筛报告单浮于「检查医院」名称之上居中盖印。
+  final String? sealImage;
 
   /// 取指定月龄的初筛记录（未录入为 null）。
   InitialScreening? recordOf(int month) {

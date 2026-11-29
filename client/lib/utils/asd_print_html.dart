@@ -69,28 +69,79 @@ class AsdPrintHtml {
   /* fixed + colgroup 百分比：A5 窄内容区下 auto 布局会被长编号/标签
      撑破容器（曾实测溢出），fixed 锁定列宽让超长内容格内折行。 */
   .rpt { border-collapse: collapse; width: 100%; table-layout: fixed; }
-  .rpt td { border: 1px solid #000; padding: 2mm 1.6mm; vertical-align: top;
-            text-align: left; }
+  /* 内容格全部垂直居中（用户 2026-11-28 红字意见）；break-all 让 A5
+     窄纸下 17 位编号等长数字串格内折行而非溢出格线。 */
+  .rpt td { border: 1px solid #000; padding: 2mm 1.6mm; vertical-align: middle;
+            text-align: left; word-break: break-all; }
   .rpt .lbl { text-align: center; vertical-align: middle; font-weight: bold; }
-  .rpt .rpt-logo { text-align: center; vertical-align: middle; }
-  .rpt .rpt-logo img { max-width: 26mm; max-height: 18mm; object-fit: contain; }
-  .rpt .rpt-title { text-align: center; vertical-align: middle; }
+  /* 报告单抬头：独立于表格的 flex 块（用户 2026-11-28 意见去四周与
+     LOGO 格边框——脱离表格后天然无边框），LOGO 列 8% 与表体首列
+     colgroup 对齐；定高防止 A4 定高分摊时抬头被拉走多余高度。 */
+  .rpt-head { display: flex; align-items: center; height: 28mm;
+              margin-bottom: 2mm; }
+  .rpt-head .rpt-logo { width: 8%; text-align: center; }
+  .rpt-head .rpt-title { width: 92%; text-align: center; }
+  .rpt-logo img { max-width: 30mm; max-height: 22mm; object-fit: contain; }
   .rpt-hosp { font-weight: bold; margin-bottom: 2mm; }
   .rpt-name { font-weight: bold; }
   .rpt-a4 .rpt-hosp { font-size: 32px; }
   .rpt-a4 .rpt-name { font-size: 22px; }
   .rpt-a5 .rpt-hosp { font-size: 26px; }
   .rpt-a5 .rpt-name { font-size: 18px; }
-  .rpt-a4 td { font-size: 10pt; padding: 2mm 1.6mm; }
+  /* A4 充满整页（用户 2026-11-28 意见）：抬头 28mm + 间距 2mm + 表格
+     242mm = 272mm，底部刻意留 5mm——印章下弧浮出医院行下缘 ~4mm，表格
+     若顶满 277mm 会连同印章溢出内容区，Chromium 打印即生成空白第二页
+     （用户打印稿实测）；印章恰好填住右下角，视觉仍然满页。余量由
+     Chromium 按行分摊撑开行距；字体 12pt、行距 1.8（与转诊单同口径）。
+     表格高度为下限，指导建议超长自动撑高仍可能溢出第二页（正常数据
+     余量充足）。 */
+  .rpt-a4 .rpt { height: 242mm; }
+  .rpt-a4 td { font-size: 12pt; line-height: 1.8; padding: 2mm 1.2mm; }
   .rpt-a5 td { font-size: 9pt; padding: 1.5mm 1.4mm; }
   .rpt-opt { display: inline-block; margin-right: 4mm; }
   .rpt-guidance { white-space: pre-wrap; }
-  /* 检查医生格：姓名左对齐、签名图浮于右段（与转诊单医生签字同风格，
-     互不遮挡）；格内 inline-block 全宽以接管 .rpt td 的居中。 */
+  /* 检查医生格：姓名居中，手写签名图（13mm）浮于姓名上方略偏右，与
+     姓名间距为一个汉字高度的下探（用户 2026-11-29 意见：下移一汉字，
+     top -13.5 → -9.3mm，签名下缘与姓名字形上缘轻微搭接呈签署感）；
+     mix-blend-mode: multiply 兼容白底签名图。 */
   .rpt-doc { display: inline-block; width: 100%; position: relative;
-             text-align: left; }
-  .rpt-doc img { position: absolute; height: 8mm; max-width: 14mm;
-                 right: 0; bottom: -1mm; object-fit: contain; }
+             text-align: center; }
+  .rpt-doc img { position: absolute; height: 13mm; max-width: 20mm;
+                 left: 50%; top: -9.3mm; transform: translateX(-40%);
+                 object-fit: contain; mix-blend-mode: multiply; }
+  .rpt-a5 .rpt-doc img { height: 10mm; top: -7.3mm; }
+  /* 报告单水印：纸面 80% 衬底（A4 168×237.6mm / A5 118.4×168mm），15%
+     透明度呈浅灰水印观感；multiply 兼容白底水印图；置于定位层 z-index:0，
+     抬头与表格抬到 z-index:1 之上保证文字压在水印上。
+     定位必须满足三个约束（各踩过一次坑）：① **勿用 transform 居中**——
+     transform 只影响绘制不影响分页，Chromium 按变换前布局框计页（框自
+     top:50% 起算高 237.6mm，下缘深越内容区近百毫米），打印必生成空白第
+     二页（headless 打印复现 + 移除水印即单页定位实锤）→ 用显式坐标
+     （A4 sheet 定高 272mm，居中偏移可精确算出；A5 自然高取近似值）；
+     ② **勿用 background-image / 伪元素背景承载**——Chrome 打印对话框
+     默认不勾「背景图形」，背景图整类不打印（用户实测水印消失），`<img>`
+     元素不受该开关影响；③ 尺寸经 width/height + object-fit:contain
+     （勿只用 max-width/max-height——绝对定位下不约束盒子）。 */
+  .rpt-a4, .rpt-a5 { position: relative; }
+  .rpt-wm { position: absolute; z-index: 0; object-fit: contain;
+            opacity: 0.15; mix-blend-mode: multiply; }
+  .rpt-a4 > .rpt-wm { left: 11mm; top: 17.2mm; width: 168mm; height: 237.6mm; }
+  .rpt-a5 > .rpt-wm { left: 6.8mm; top: 35mm; width: 118.4mm; height: 168mm; }
+  .rpt-head, .rpt { position: relative; z-index: 1; }
+  /* 编号行单行内容显式压低（用户 2026-11-29 意见：首行过高显空），行
+     高为下限，整表分摊时余量让给下方乐队段。 */
+  .rpt-a4 .rpt-r1 { height: 16mm; }
+  /* 医院印章：绝对定位浮于「检查医院」名称上（水平居中、底缘锚定行下
+     缘下方 4mm），40mm 见方上缘浮进指导建议乐队段、下弧压住表格下缘呈
+     盖表效果（用户 2026-11-29 两轮意见：加大、不要嵌入单元格、浮于表
+     格上面）。底缘锚定而非居中定位：医院行高度随整表分摊浮动
+     （17~26mm），按格中心定位时下弧最深可越出内容区 8mm；配合 body
+     锁高裁剪（见 _wrap）双重防空白第二页。白底图经 multiply 融入纸面。 */
+  .rpt td.rpt-seal-cell { position: relative; }
+  .rpt-seal { position: absolute; left: 50%; bottom: -4mm;
+              transform: translateX(-50%); width: 40mm; height: 40mm;
+              object-fit: contain; opacity: 0.9; mix-blend-mode: multiply; }
+  .rpt-a5 .rpt-seal { width: 28mm; height: 28mm; }
 ''';
 
   /// 包装为完整打印 HTML 文档：head 内含公共样式与自动打印脚本
@@ -98,7 +149,12 @@ class AsdPrintHtml {
   /// 「另存为 PDF」导出的文字可复制）。
   ///param pageSize: @page size 值（记录表/转诊单 A4 portrait、报告单可
   ///  为 A4 portrait / A5 portrait）。
-  static String _wrap(String body, {String pageSize = 'A4 portrait; margin: 10mm;'}) =>
+  ///param contentHeight: 页内容区高度（页高−上下页边距）。body 高度锁定
+  ///  为该值并裁剪溢出——布局总高即使被 Chromium 打印的混合图层光栅/
+  ///  亚像素差顶出内容区零点几毫米也会生成**空白第二页**（用户打印稿
+  ///  实测两次），锁定后物理性杜绝；所有单据均按单页设计，裁剪无副作用。
+  ///  A4 留 0.5mm 再保险（276.5 < 277），A5 同理。
+  static String _wrap(String body, {String pageSize = 'A4 portrait; margin: 10mm;', String contentHeight = '276.5mm'}) =>
       '''
 <!DOCTYPE html>
 <html>
@@ -106,6 +162,7 @@ class AsdPrintHtml {
 <meta charset="utf-8">
 <style>
   @page { size: $pageSize }
+  body { height: $contentHeight; overflow: hidden; }
 $_commonStyle</style>
 <script>
 window.onload = function () {
@@ -280,14 +337,24 @@ $body
   ///param month: 当前时段月龄（取该时段初筛记录渲染）
   ///param paper: 纸型（'A4' / 'A5'，同版式异纸型）
   ///
+  /// 版式：**统一 8 列网格** `[名称 11.4%,值 13.6%]×4` 贯穿全部行——
+  /// 性别列≡检查医生列、女值列≡医生姓名列、出生日期列≡检查日期列、
+  /// 两日期值列互相对齐，「预警征象筛查/语言功能询问」标签横跨第 2~3
+  /// 列使其右缘与「儿童姓名」列右缘同线（用户 2026-11-29 对齐意见）；
+  /// 名称列宽按 4 汉字单行 + ≥1.6mm 打印安全余量设计（屏幕与打印渲染
+  /// 存在亚像素差，余量小于 ~0.5mm 会在打印侧折行，曾实测）。抬头为
+  /// 无边框 flex 块；水印 80% 纸面居中衬底、印章 34mm 浮出医院行盖于
+  /// 名称上、签名 13mm 浮于居中姓名上方偏右。
+  ///
   /// 数据口径：医院名称/检查医院/检查日期 ← ASD_INITIAL_SCREENING
   /// HOSP_NAME/CHECK_DATE；编号 ← CHILD_INFO.HEALTH_NO；姓名/性别（码值
-  /// 转汉字）/出生日期 ← CHILD_INFO；医院 LOGO ← SYS_HOSPITAL.LOGO_IMAGE；
-  /// 预警征象选项 ← SCALE_WSCMBD（ITEM_ORDER 升序）按 WARNING_SIGN_RESULT
-  /// 勾选；语言询问三项按 LANGUAGE_SOCIAL_COMMUNICATION_RESULT 勾选；
-  /// 初筛结果 ← CHECK_RESULT；指导建议 ← GUIDANCE（多行保留换行）；转诊
-  /// 建议 ← HAS_REFERRAL（有转诊时下划线显示 REFERRAL_HOSP_NAME）；检查
-  /// 医生 ← DOCTOR_NAME + SYS_USER.SIGNATURE_IMAGE 手写签名图。
+  /// 转汉字）/出生日期 ← CHILD_INFO；医院 LOGO/水印/印章 ←
+  /// SYS_HOSPITAL.LOGO_IMAGE/WATERMARK_IMAGE/SEAL_IMAGE；预警征象选项 ←
+  /// SCALE_WSCMBD（ITEM_ORDER 升序）按 WARNING_SIGN_RESULT 勾选；语言
+  /// 询问三项按 LANGUAGE_SOCIAL_COMMUNICATION_RESULT 勾选；初筛结果 ←
+  /// CHECK_RESULT；指导建议 ← GUIDANCE（多行保留换行）；转诊建议 ←
+  /// HAS_REFERRAL（有转诊时下划线显示 REFERRAL_HOSP_NAME）；检查医生 ←
+  /// DOCTOR_NAME + SYS_USER.SIGNATURE_IMAGE 手写签名图。
   static String buildReportSheetHtml({
     required PrintBundle bundle,
     required int month,
@@ -298,6 +365,12 @@ $body
     final hospName = _esc(record?.hospName ?? '');
     final logo = bundle.hospitalLogo;
     final logoImg = (logo == null || logo.isEmpty) ? '' : '<img src="data:image/jpeg;base64,$logo">';
+    // 水印/印章（base64，未配置不输出；浏览器按图片内容解码，mime 不严格）。
+    // 水印为 <img> 显式坐标定位（约束见样式表说明），印章为 <img> 浮层。
+    final wm = bundle.watermarkImage;
+    final wmImg = (wm == null || wm.isEmpty) ? '' : '<img class="rpt-wm" src="data:image/png;base64,$wm">';
+    final seal = bundle.sealImage;
+    final sealImg = (seal == null || seal.isEmpty) ? '' : '<img class="rpt-seal" src="data:image/png;base64,$seal">';
     // 预警征象选项：第一项未见异常，其余取 SCALE_WSCMBD 条目按序勾选
     final warning = record?.warningSignResult.trim() ?? '';
     final warningNormal = warning == '未见异常';
@@ -322,16 +395,17 @@ $body
     return _wrap(
       '''
 <div class="sheet rpt-${paper.toLowerCase()}">
+  $wmImg
+  <div class="rpt-head">
+    <div class="rpt-logo">$logoImg</div>
+    <div class="rpt-title">
+      <div class="rpt-hosp">$hospName</div>
+      <div class="rpt-name">0～6岁儿童心理行为发育初筛报告单</div>
+    </div>
+  </div>
   <table class="rpt">
-    <colgroup>${const [9, 19.5, 10, 14, 12, 8, 9.5, 9, 9].map((w) => '<col style="width:$w%">').join()}</colgroup>
-    <tr>
-      <td class="rpt-logo">$logoImg</td>
-      <td colspan="8" class="rpt-title">
-        <div class="rpt-hosp">$hospName</div>
-        <div class="rpt-name">0～6岁儿童心理行为发育初筛报告单</div>
-      </td>
-    </tr>
-    <tr>
+    <colgroup>${const [11.4, 13.6, 11.4, 13.6, 11.4, 13.6, 11.4, 13.6].map((w) => '<col style="width:$w%">').join()}</colgroup>
+    <tr class="rpt-r1">
       <td class="lbl">编　号</td>
       <td style="text-align:center">${_esc(child.healthNo ?? '')}</td>
       <td class="lbl">儿童姓名</td>
@@ -339,40 +413,41 @@ $body
       <td class="lbl">性　别</td>
       <td style="text-align:center">${_sexLabel(child.sex)}</td>
       <td class="lbl">出生日期</td>
-      <td colspan="2" style="text-align:center">${_esc(child.birthDate)}</td>
+      <td style="text-align:center">${_esc(child.birthDate)}</td>
     </tr>
     <tr>
-      <td rowspan="2" class="lbl">心<br>理<br>行<br>为<br>发<br>育<br>初<br>筛</td>
-      <td class="lbl">预警征象筛查</td>
-      <td colspan="7">$warningOpts</td>
+      <td rowspan="2" class="lbl">心理行为<br>发育初筛</td>
+      <td colspan="2" class="lbl">预警征象筛查</td>
+      <td colspan="5">$warningOpts</td>
     </tr>
     <tr>
-      <td class="lbl">语言功能和社会交往能力询问</td>
-      <td colspan="7">${langOpt('未见异常')}${langOpt('语言功能障碍或倒退')}${langOpt('社会交往能力障碍或倒退')}</td>
+      <td colspan="2" class="lbl">语言功能和社会交往能力询问</td>
+      <td colspan="5">${langOpt('未见异常')}${langOpt('语言功能障碍或倒退')}${langOpt('社会交往能力障碍或倒退')}</td>
     </tr>
     <tr>
       <td class="lbl">初筛结果</td>
-      <td colspan="8">${_optInline('未见异常', result == '未见异常')}${_optInline('异常', result == '异常')}</td>
+      <td colspan="7">${_optInline('未见异常', result == '未见异常')}${_optInline('异常', result == '异常')}</td>
     </tr>
     <tr>
-      <td class="lbl">指<br>导<br>建<br>议</td>
-      <td colspan="8" class="rpt-guidance">${_esc(guidance)}</td>
+      <td class="lbl">指导建议</td>
+      <td colspan="7" class="rpt-guidance">${_esc(guidance)}</td>
     </tr>
     <tr>
       <td class="lbl">转诊建议</td>
-      <td colspan="8">${_optInline('无', record != null && !has)}${_optInline('有，建议转诊到', has)} <span class="u" style="min-width:40mm">$referralHosp</span> 进一步接受复筛</td>
+      <td colspan="7">${_optInline('无', record != null && !has)}<span style="margin-right:1mm">${has ? '☑' : '□'} 有，建议转诊到</span><span class="u" style="min-width:40mm">$referralHosp</span> 进一步接受复筛</td>
     </tr>
     <tr>
       <td class="lbl">检查医院</td>
-      <td style="text-align:center">$hospName</td>
+      <td colspan="3" class="rpt-seal-cell" style="text-align:center">$hospName$sealImg</td>
       <td class="lbl">检查医生</td>
-      <td colspan="3" style="text-align:center"><span class="rpt-doc">${_esc(doctorName)}$sigImg</span></td>
+      <td style="text-align:center"><span class="rpt-doc">${_esc(doctorName)}$sigImg</span></td>
       <td class="lbl">检查日期</td>
-      <td colspan="2" style="text-align:center">${_esc(record?.checkDate ?? '')}</td>
+      <td style="text-align:center">${_esc(record?.checkDate ?? '')}</td>
     </tr>
   </table>
 </div>''',
       pageSize: paper.toUpperCase() == 'A5' ? 'A5 portrait; margin: 8mm;' : 'A4 portrait; margin: 10mm;',
+      contentHeight: paper.toUpperCase() == 'A5' ? '193.5mm' : '276.5mm',
     );
   }
 

@@ -81,10 +81,15 @@ class InitialScreeningService {
     return {for (final e in map.entries) e.key: e.value as String};
   }
 
-  /// 查询本院医院 LOGO 图（打印初筛报告单用；未配置为 null）。
-  Future<String?> hospitalLogo() async {
+  /// 查询本院医院品牌图（打印初筛报告单用）：返回
+  /// `(logo, watermark, seal)`，各项未配置为 null。
+  Future<(String?, String?, String?)> hospitalBranding() async {
     final data = await _base.post('/api/initialScreening/hospitalLogo', const {});
-    return data['logoImage'] as String?;
+    return (
+      data['logoImage'] as String?,
+      data['watermarkImage'] as String?,
+      data['sealImage'] as String?,
+    );
   }
 
   /// 调用服务端 AI 接口生成初筛建议（DeepSeek Key 仅服务端持有）。

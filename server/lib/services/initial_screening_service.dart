@@ -201,19 +201,23 @@ class InitialScreeningService {
     return result.rowsAsMaps.map(_itemFromRow).toList(growable: false);
   }
 
-  /// 查询本院医院 LOGO 图（打印初筛报告单用）：按医院 ID 查
-  /// SYS_HOSPITAL.LOGO_IMAGE（base64），未配置或医院不存在返回 null。
-  Future<String?> listHospitalLogo(String hospId) async {
+  /// 查询本院医院品牌图（打印初筛报告单用）：按医院 ID 查
+  /// SYS_HOSPITAL 的 LOGO_IMAGE / WATERMARK_IMAGE / SEAL_IMAGE（base64），
+  /// 返回 `(logo, watermark, seal)`，各项未配置或医院不存在为 null。
+  Future<(String?, String?, String?)> listHospitalBranding(String hospId) async {
     final scope = hospId.trim();
     if (scope.isEmpty) {
-      return null;
+      return (null, null, null);
     }
-    final result = await _db.query('SELECT LOGO_IMAGE FROM SYS_HOSPITAL WHERE ID = ?', [scope]);
+    final result = await _db.query(
+      'SELECT LOGO_IMAGE, WATERMARK_IMAGE, SEAL_IMAGE FROM SYS_HOSPITAL WHERE ID = ?',
+      [scope],
+    );
     final rows = result.rowsAsMaps;
     if (rows.isEmpty) {
-      return null;
+      return (null, null, null);
     }
-    return rows.first['LOGO_IMAGE'];
+    return (rows.first['LOGO_IMAGE'], rows.first['WATERMARK_IMAGE'], rows.first['SEAL_IMAGE']);
   }
 
   /// 批量查询检查医生手写签名图（打印初筛记录表/转诊单用）：按 ID 列表

@@ -865,31 +865,19 @@ class _MonthFormPageState extends State<_MonthFormPage> with AutomaticKeepAliveC
         return;
       }
     }
-    // 记录表三张月龄组表（需求 4~6）：组内全部时段均未录入时提示；部分
-    // 录入可整表打印（未录入栏留空）。
+    // 记录表三张月龄组表（需求 4~6）：不做录入校验——组内无记录时打印
+    // 空表格（2026-11-28 需求调整，仅报告单/转诊单保留录入校验）。
     final recordGroup = switch (selected) {
       'record3' => _monthsFor(3),
       'record18' => _monthsFor(18),
       'record48' => _monthsFor(48),
       _ => null,
     };
-    if (recordGroup != null && recordGroup.every((m) => widget.viewModel.recordOf(m) == null)) {
-      toast('未录入初筛信息', error: true);
-      return;
-    }
-    // 装配数据用的儿童 ID：从已确认存在的记录取（各分支均有记录兜底）。
-    var childId = currentRecord?.childId ?? '';
-    if (childId.isEmpty && recordGroup != null) {
-      for (final m in recordGroup) {
-        final r = widget.viewModel.recordOf(m);
-        if (r != null) {
-          childId = r.childId;
-          break;
-        }
-      }
-    }
+    // 装配数据用的儿童 ID：报告单/转诊单从当前时段记录取；记录表空表
+    // 场景从当前儿童上下文取。
+    final childId = currentRecord?.childId ?? widget.viewModel.child?.id ?? '';
     if (childId.isEmpty) {
-      toast('未录入初筛信息', error: true);
+      toast('未选定儿童，不能打印', error: true);
       return;
     }
     try {
