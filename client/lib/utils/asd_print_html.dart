@@ -84,12 +84,18 @@ class AsdPrintHtml {
   .rpt-logo img { max-width: 30mm; max-height: 22mm; object-fit: contain; }
   .rpt-hosp { font-weight: bold; margin-bottom: 2mm; }
   .rpt-name { font-weight: bold; }
+  /* 初筛年龄段行（CHECK_MONTH，全角括号+阿拉伯数字如「（3月龄）」）：
+     抬头第三行，字号与报告单名称一致（用户 2026-11-29 意见）。 */
+  .rpt-month { margin-top: 1mm; }
+  .rpt-a4 .rpt-month { font-size: 22px; }
+  .rpt-a5 .rpt-month { font-size: 16px; }
   .rpt-a4 .rpt-hosp { font-size: 32px; }
   .rpt-a4 .rpt-name { font-size: 22px; }
   /* A5 抬头医院名 20px：16 字名居中后左缘 ~29mm，避开 LOGO 右缘
      （~21mm）——26px 时左缘 ~16mm 与 LOGO 叠压（用户打印稿实测）。 */
   .rpt-a5 .rpt-hosp { font-size: 20px; }
-  .rpt-a5 .rpt-name { font-size: 18px; }
+  /* A5 报告单名/年龄段 16px（用户 2026-11-29 意见缩小，两行同字号）。 */
+  .rpt-a5 .rpt-name { font-size: 16px; }
   /* A4 逐行定高（用户 2026-11-29 意见，与 A5 同口径）：7 行各自显式
      定高「N 行汉字 × 7.62mm 行距（12pt×1.8）+ 3mm 上下边距」，表格
      高度=各行之和（237.36mm）完全确定，换儿童后行高一致。规格：编号
@@ -249,6 +255,15 @@ $body
     60 => '5 岁',
     72 => '6 岁',
     _ => '$month 月龄',
+  };
+
+  /// 初筛年龄段抬头行（CHECK_MONTH 口径）：阿拉伯数字 + 全角括号，
+  /// 如「（3月龄）」「（4岁）」（48/60/72 换算岁）。
+  static String _monthBadge(int month) => switch (month) {
+    48 => '（4岁）',
+    60 => '（5岁）',
+    72 => '（6岁）',
+    _ => '（$month月龄）',
   };
 
   /// 初筛记录表打印 HTML。
@@ -443,6 +458,7 @@ $body
     <div class="rpt-title">
       <div class="rpt-hosp">$hospName</div>
       <div class="rpt-name">0～6岁儿童心理行为发育初筛报告单</div>
+      <div class="rpt-month">${_monthBadge(month)}</div>
     </div>
   </div>
   <table class="rpt">
